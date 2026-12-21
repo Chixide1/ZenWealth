@@ -22,6 +22,7 @@ env:
   TF_VAR_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
   TF_VAR_custom_domain_name: ${{ vars.CUSTOM_DOMAIN_NAME }}
   TF_VAR_project_prefix: ${{ vars.PROJECT_PREFIX }}
+  TF_VAR_domain_verified: true # domain is verified; false would delete the sender + domain link
 
 jobs:
   apply:
