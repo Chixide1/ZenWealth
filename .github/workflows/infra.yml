@@ -1,0 +1,60 @@
+name: infra
+
+on:
+  push:
+    branches: [main]
+    paths: ['*.tf']
+  workflow_dispatch:
+
+concurrency: infra
+
+env:
+  DOKPLOY: https://dokploy.ckdoestech.com/api
+  COMPOSE_ID: qUuLWxHwHmbPMx1y3Sbeh # ZenWealth compose in Dokploy
+  # azurerm provider + backend auth
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+  TF_VAR_AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  TF_VAR_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  TF_VAR_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+  TF_VAR_custom_domain_name: ${{ vars.CUSTOM_DOMAIN_NAME }}
+  TF_VAR_project_prefix: ${{ vars.PROJECT_PREFIX }}
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+
+      - name: Terraform apply
+        run: |
+          terraform init -input=false \
+            -backend-config="resource_group_name=${{ secrets.TF_BACKEND_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ secrets.TF_BACKEND_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ secrets.TF_BACKEND_CONTAINER }}" \
+            -backend-config="key=${{ secrets.TF_BACKEND_KEY }}"
+          terraform apply -input=false -auto-approve
+
+      - name: Push outputs into Dokploy env and redeploy
+        env:
+          KEY: ${{ secrets.DOKPLOY_API_KEY }}
+        run: |
+          # ponytail: one output -> one env var; add a line per output that should reach the app
+          acs=$(terraform output -raw communication_service_connection_string)
+          echo "::add-mask::$acs"
+          printf 'ConnectionStrings__AzureCommunicationServices=%s\n' "$acs" > tf.env
+
+          curl -sf -H "x-api-key: $KEY" "$DOKPLOY/compose.one?composeId=$COMPOSE_ID" | jq -r .env > current.env
+          # terraform outputs win; every other existing var is kept
+          awk -F= 'NR==FNR{k[$1];print;next} !($1 in k)' tf.env current.env > new.env
+
+          jq -n --arg id "$COMPOSE_ID" --rawfile env new.env '{composeId:$id, env:$env}' \
+            | curl -sf -o /dev/null -X POST -H "x-api-key: $KEY" -H 'Content-Type: application/json' -d @- "$DOKPLOY/compose.update"
+          curl -sf -o /dev/null -X POST -H "x-api-key: $KEY" -H 'Content-Type: application/json' \
+            -d "{\"composeId\":\"$COMPOSE_ID\"}" "$DOKPLOY/compose.deploy"
+          rm -f tf.env current.env new.env
