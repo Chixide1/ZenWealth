@@ -1,9 +1,9 @@
 name: infra
+# Deploys ZenWealth on every push to main: terraform first, then Dokploy. Dokploy autodeploy is off for this app.
 
 on:
   push:
     branches: [main]
-    paths: ['*.tf']
   workflow_dispatch:
 
 concurrency: infra
