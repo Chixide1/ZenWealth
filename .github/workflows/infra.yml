@@ -47,12 +47,15 @@ jobs:
         env:
           KEY: ${{ secrets.DOKPLOY_API_KEY }}
         run: |
+          set -euo pipefail
           # ponytail: one output -> one env var; add a line per output that should reach the app
           acs=$(terraform output -raw communication_service_connection_string)
           echo "::add-mask::$acs"
           printf 'ConnectionStrings__AzureCommunicationServices=%s\n' "$acs" > tf.env
 
           curl -sf -H "x-api-key: $KEY" "$DOKPLOY/compose.one?composeId=$COMPOSE_ID" | jq -r .env > current.env
+          # never overwrite the app's env with only the terraform values if the read came back empty
+          [ -s current.env ] && [ "$(cat current.env)" != "null" ] || { echo "::error::empty env from Dokploy, not updating"; exit 1; }
           # terraform outputs win; every other existing var is kept
           awk -F= 'NR==FNR{k[$1];print;next} !($1 in k)' tf.env current.env > new.env
 
