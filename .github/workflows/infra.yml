@@ -48,7 +48,6 @@ jobs:
           KEY: ${{ secrets.DOKPLOY_API_KEY }}
         run: |
           set -euo pipefail
-          # ponytail: one output -> one env var; add a line per output that should reach the app
           acs=$(terraform output -raw communication_service_connection_string)
           echo "::add-mask::$acs"
           printf 'ConnectionStrings__AzureCommunicationServices=%s\n' "$acs" > tf.env
