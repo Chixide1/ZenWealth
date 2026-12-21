@@ -8,18 +8,20 @@ on:
 
 concurrency: infra
 
+permissions:
+  id-token: write # GitHub OIDC token for Azure sign-in
+  contents: read
+
 env:
   DOKPLOY: https://dokploy.ckdoestech.com/api
   COMPOSE_ID: qUuLWxHwHmbPMx1y3Sbeh # ZenWealth compose in Dokploy
-  # azurerm provider + backend auth
+  # azurerm provider + backend auth via OIDC (federated credential on the github-terraform app)
+  ARM_USE_OIDC: true
   ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
   ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-  ARM_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
   TF_VAR_AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
   TF_VAR_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-  TF_VAR_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-  TF_VAR_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
   TF_VAR_custom_domain_name: ${{ vars.CUSTOM_DOMAIN_NAME }}
   TF_VAR_project_prefix: ${{ vars.PROJECT_PREFIX }}
   TF_VAR_domain_verified: true # domain is verified; false would delete the sender + domain link

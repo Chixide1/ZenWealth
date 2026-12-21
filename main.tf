@@ -13,8 +13,7 @@ provider "azurerm" {
   features {}
   subscription_id = var.AZURE_SUBSCRIPTION_ID
   tenant_id = var.AZURE_TENANT_ID
-  client_id = var.AZURE_CLIENT_ID
-  client_secret = var.AZURE_CLIENT_SECRET
+  # auth: OIDC in GitHub Actions (ARM_USE_OIDC + ARM_CLIENT_ID), az CLI login locally
 }
 
 
