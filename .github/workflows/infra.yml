@@ -13,8 +13,6 @@ permissions:
   contents: read
 
 env:
-  DOKPLOY: https://dokploy.ckdoestech.com/api
-  COMPOSE_ID: qUuLWxHwHmbPMx1y3Sbeh # ZenWealth compose in Dokploy
   # azurerm provider + backend auth via OIDC (federated credential on the github-terraform app)
   ARM_USE_OIDC: true
   ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -43,23 +41,16 @@ jobs:
             -backend-config="key=${{ secrets.TF_BACKEND_KEY }}"
           terraform apply -input=false -auto-approve
 
-      - name: Push outputs into Dokploy env and redeploy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Install Python dependencies
+        run: python -m pip install .
+
+      - name: Push Terraform output to Dokploy and redeploy
         env:
-          KEY: ${{ secrets.DOKPLOY_API_KEY }}
-        run: |
-          set -euo pipefail
-          acs=$(terraform output -raw communication_service_connection_string)
-          echo "::add-mask::$acs"
-          printf 'ConnectionStrings__AzureCommunicationServices=%s\n' "$acs" > tf.env
-
-          curl -sf -H "x-api-key: $KEY" "$DOKPLOY/compose.one?composeId=$COMPOSE_ID" | jq -r .env > current.env
-          # never overwrite the app's env with only the terraform values if the read came back empty
-          [ -s current.env ] && [ "$(cat current.env)" != "null" ] || { echo "::error::empty env from Dokploy, not updating"; exit 1; }
-          # terraform outputs win; every other existing var is kept
-          awk -F= 'NR==FNR{k[$1];print;next} !($1 in k)' tf.env current.env > new.env
-
-          jq -n --arg id "$COMPOSE_ID" --rawfile env new.env '{composeId:$id, env:$env}' \
-            | curl -sf -o /dev/null -X POST -H "x-api-key: $KEY" -H 'Content-Type: application/json' -d @- "$DOKPLOY/compose.update"
-          curl -sf -o /dev/null -X POST -H "x-api-key: $KEY" -H 'Content-Type: application/json' \
-            -d "{\"composeId\":\"$COMPOSE_ID\"}" "$DOKPLOY/compose.deploy"
-          rm -f tf.env current.env new.env
+          COMPOSE_ID: qUuLWxHwHmbPMx1y3Sbeh # ZenWealth compose in Dokploy
+          DOKPLOY_BASE_URL: ${{ vars.DOKPLOY_BASE_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+        run: python scripts/dokploy.py
